@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ChartLens AI – Trading Assistant</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: #0a0c0f;
+    color: #e8eaf0;
+    font-family: 'SF Mono', 'Fira Code', 'Courier New', monospace;
+    height: 100dvh;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    position: relative;
+  }
+
+  /* HEADER */
+  #header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    background: rgba(10,12,15,0.97);
+    border-bottom: 1px solid rgba(255,255,255,0.07);
+    z-index: 100;
+    flex-shrink: 0;
+  }
+
+  .logo { display: flex; align-items: center; gap: 10px; }
+
+  .logo-icon {
+    width: 32px; height: 32px;
+    background: linear-gradient(135deg, #00d4aa, #0088ff);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+
+  .logo-title { font-size: 14px; font-weight: 800; letter-spacing: 0.08em; color: #e8eaf0; }
+  .logo-sub { font-size: 9px; color: #4a5568; letter-spacing: 0.15em; text-transform: uppercase; margin-top: 1px; }
+
+  .status-pill {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 12px; border-radius: 20px;
+    font-size: 10px; letter-spacing: 0.1em;
+    text-transform: uppercase; font-weight: 700; border: 1px solid;
+    transition: all 0.3s;
+  }
+  .status-pill.idle  { border-color: #2a3040; color: #3a4555; background: rgba(42,48,64,0.2); }
+  .status-pill.live  { border-color: #00d4aa44; color: #00d4aa; background: rgba(0,212,170,0.08); }
+  .status-pill.scan  { border-color: #ff8c0044; color: #ff8c00; background: rgba(255,140,0,0.08); }
+
+  .dot {
+    width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+  }
+  .dot.blink { animation: blink 1.2s infinite; }
+  @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+
+  /* CAMERA */
+  #cam-wrap {
+    position: relative; flex: 1; background: #050608; overflow: hidden;
+  }
+
+  #video {
+    width: 100%; height: 100%; object-fit: cover;
+  }
+
+  #overlay-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  }
+
+  /* START SCREEN */
+  #start-screen {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: rgba(8,10,13,0.96);
+    z-index: 50; gap: 18px; padding: 30px; text-align: center;
+    transition: opacity 0.5s;
+  }
+  #start-screen.gone { opacity: 0; pointer-events: none; }
+
+  .start-glyph {
+    width: 72px; height: 72px; border-radius: 18px;
+    background: linear-gradient(135deg, rgba(0,212,170,0.12), rgba(0,136,255,0.12));
+    border: 1px solid rgba(0,212,170,0.25);
+    display: flex; align-items: center; justify-content: center; font-size: 32px;
+  }
+
+  .start-title { font-size: 20px; font-weight: 800; letter-spacing: 0.06em; }
+  .start-sub {
+    font-size: 12px; color: #5a6475; line-height: 1.75;
+    max-width: 300px; font-family: -apple-system, sans-serif; letter-spacing: 0;
+  }
+
+  .steps {
+    display: flex; flex-direction: column; gap: 10px;
+    width: 100%; max-width: 300px;
+  }
+  .step {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 14px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 10px; text-align: left;
+  }
+  .step-num {
+    width: 24px; height: 24px; border-radius: 50%;
+    background: rgba(0,212,170,0.15); border: 1px solid rgba(0,212,170,0.3);
+    color: #00d4aa; font-size: 11px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .step-text { font-size: 11px; color: #8892a4; font-family: -apple-system, sans-serif; letter-spacing: 0; }
+
+  #start-btn {
+    width: 100%; max-width: 300px; padding: 15px;
+    background: linear-gradient(135deg, #00d4aa, #0088ff);
+    color: #000; border: none; border-radius: 10px;
+    font-size: 12px; font-weight: 900; letter-spacing: 0.15em;
+    text-transform: uppercase; cursor: pointer;
+    font-family: 'SF Mono', monospace; transition: transform 0.15s;
+  }
+  #start-btn:active { transform: scale(0.97); }
+
+  /* SCANNING OVERLAY */
+  #scan-overlay {
+    position: absolute; inset: 0;
+    background: rgba(8,10,13,0.65);
+    display: none; flex-direction: column;
+    align-items: center; justify-content: center; z-index: 40; gap: 16px;
+  }
+  #scan-overlay.on { display: flex; }
+
+  .spin-ring {
+    width: 60px; height: 60px; border-radius: 50%;
+    border: 2px solid transparent;
+    border-top-color: #00d4aa; border-right-color: rgba(0,212,170,0.25);
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .scan-label { font-size: 10px; color: #00d4aa; letter-spacing: 0.2em; text-transform: uppercase; font-weight: 800; }
+
+  /* SIGNAL CARD */
+  #signal-wrap {
+    position: absolute; top: 12px; left: 12px; right: 12px;
+    z-index: 30; opacity: 0; transform: translateY(-10px);
+    transition: opacity 0.4s, transform 0.4s;
+    pointer-events: none;
+  }
+  #signal-wrap.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+
+  .sig-card {
+    border-radius: 14px; overflow: hidden;
+    backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+    border: 1px solid;
+  }
+  .sig-card.buy  { background: rgba(0,200,90,0.11);  border-color: rgba(0,200,90,0.35);  box-shadow: 0 8px 32px rgba(0,200,90,0.1); }
+  .sig-card.sell { background: rgba(255,50,50,0.11); border-color: rgba(255,50,50,0.35); box-shadow: 0 8px 32px rgba(255,50,50,0.1); }
+  .sig-card.wait { background: rgba(255,170,0,0.09); border-color: rgba(255,170,0,0.3);  box-shadow: 0 8px 32px rgba(255,170,0,0.08); }
+
+  .sig-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 13px 16px 11px; border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+
+  .sig-left { display: flex; align-items: center; gap: 10px; }
+  .sig-arrow { font-size: 22px; line-height: 1; }
+  .sig-name { font-size: 22px; font-weight: 900; letter-spacing: 0.04em; }
+  .buy  .sig-name { color: #00d464; }
+  .sell .sig-name { color: #ff4040; }
+  .wait .sig-name { color: #ffaa00; }
+
+  .sig-trend {
+    font-size: 10px; color: #5a6475; letter-spacing: 0.1em;
+    text-transform: uppercase; margin-top: 2px;
+  }
+
+  .conf-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .conf-lbl { font-size: 8px; color: #4a5568; letter-spacing: 0.1em; text-transform: uppercase; }
+  .conf-bar { width: 90px; height: 4px; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden; }
+  .conf-fill { height: 100%; border-radius: 2px; transition: width 1s ease; }
+  .buy  .conf-fill { background: #00d464; }
+  .sell .conf-fill { background: #ff4040; }
+  .wait .conf-fill { background: #ffaa00; }
+  .conf-pct { font-size: 12px; font-weight: 800; }
+  .buy  .conf-pct { color: #00d464; }
+  .sell .conf-pct { color: #ff4040; }
+  .wait .conf-pct { color: #ffaa00; }
+
+  .sig-body { padding: 11px 16px; }
+
+  .levels {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px; margin-bottom: 10px;
+  }
+  .lv-item { display: flex; flex-direction: column; gap: 2px; }
+  .lv-name { font-size: 8px; color: #3a4555; letter-spacing: 0.12em; text-transform: uppercase; }
+  .lv-val  { font-size: 12px; font-weight: 800; }
+  .lv-val.e { color: #c8d0e0; }
+  .lv-val.s { color: #ff6060; }
+  .lv-val.t { color: #00d464; }
+  .lv-sub  { font-size: 9px; color: #3a4555; }
+
+  .sig-analysis {
+    font-size: 11px; color: #7a8496; line-height: 1.65;
+    font-family: -apple-system, sans-serif; letter-spacing: 0;
+    padding-top: 9px; border-top: 1px solid rgba(255,255,255,0.05);
+    margin-top: 2px;
+  }
+
+  .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .tag {
+    font-size: 8px; padding: 3px 7px; border-radius: 4px;
+    font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+    border: 1px solid;
+  }
+  .tag.bull { background: rgba(0,200,90,0.12); color: #00d464; border-color: rgba(0,200,90,0.25); }
+  .tag.bear { background: rgba(255,50,50,0.12); color: #ff6060; border-color: rgba(255,50,50,0.25); }
+  .tag.neu  { background: rgba(90,100,120,0.18); color: #8892a4; border-color: rgba(90,100,120,0.3); }
+
+  /* BOTTOM STATS BAR */
+  #stats-bar {
+    position: absolute; bottom: 62px; left: 0; right: 0;
+    display: flex; justify-content: space-around; align-items: center;
+    padding: 7px 16px;
+    background: rgba(8,10,13,0.82); backdrop-filter: blur(12px);
+    border-top: 1px solid rgba(255,255,255,0.04); z-index: 20;
+  }
+  .stat { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .stat-lbl { font-size: 8px; color: #2a3040; letter-spacing: 0.1em; text-transform: uppercase; }
+  .stat-val { font-size: 11px; font-weight: 800; color: #5a6475; }
+
+  /* CONTROLS */
+  #controls {
+    padding: 8px 14px 10px; background: rgba(8,10,13,0.97);
+    border-top: 1px solid rgba(255,255,255,0.06);
+    flex-shrink: 0; display: flex; align-items: center; gap: 10px;
+  }
+
+  #analyze-btn {
+    flex: 1; padding: 13px;
+    border: 1px solid rgba(0,212,170,0.3); background: rgba(0,212,170,0.07);
+    color: #00d4aa; border-radius: 10px;
+    font-size: 11px; font-weight: 800; letter-spacing: 0.12em;
+    text-transform: uppercase; cursor: pointer;
+    font-family: 'SF Mono', monospace; transition: all 0.15s;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  #analyze-btn:active { transform: scale(0.97); background: rgba(0,212,170,0.14); }
+  #analyze-btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+
+  #auto-btn {
+    padding: 13px 15px;
+    border: 1px solid rgba(255,255,255,0.08); background: transparent;
+    color: #4a5568; border-radius: 10px;
+    font-size: 9px; font-weight: 800; letter-spacing: 0.1em;
+    text-transform: uppercase; cursor: pointer;
+    font-family: 'SF Mono', monospace; transition: all 0.2s;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  #auto-btn.on { border-color: rgba(0,212,170,0.35); color: #00d4aa; background: rgba(0,212,170,0.06); }
+  #auto-btn:active { transform: scale(0.97); }
+
+  .auto-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .auto-dot.live { animation: blink 1s infinite; }
+
+  /* ERROR TOAST */
+  #toast {
+    position: absolute; bottom: 78px; left: 14px; right: 14px;
+    padding: 11px 16px; background: rgba(255,50,50,0.1);
+    border: 1px solid rgba(255,50,50,0.3); border-radius: 10px;
+    font-size: 11px; color: #ff6060; font-family: -apple-system, sans-serif;
+    display: none; z-index: 70; text-align: center;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- HEADER -->
+  <div id="header">
+    <div class="logo">
+      <div class="logo-icon">📈</div>
+      <div>
+        <div class="logo-title">CHARTLENS AI</div>
+        <div class="logo-sub">Price Action Analyst</div>
+      </div>
+    </div>
+    <div class="status-pill idle" id="status-pill">
+      <div class="dot" id="dot"></div>
+      <span id="status-txt">OFFLINE</span>
+    </div>
+  </div>
+
+  <!-- CAMERA AREA -->
+  <div id="cam-wrap">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="overlay-canvas"></canvas>
+
+    <!-- START SCREEN -->
+    <div id="start-screen">
+      <div class="start-glyph">📊</div>
+      <div class="start-title">CHARTLENS AI</div>
+      <div class="start-sub">AI-powered price action analysis via your camera. Point at any candlestick chart for instant trading signals.</div>
+      <div class="steps">
+        <div class="step"><div class="step-num">1</div><div class="step-text">Grant camera permission when prompted</div></div>
+        <div class="step"><div class="step-num">2</div><div class="step-text">Point phone at a candlestick chart on screen</div></div>
+        <div class="step"><div class="step-num">3</div><div class="step-text">Tap Analyze Chart for BUY / SELL / WAIT signal</div></div>
+      </div>
+      <button id="start-btn">▶ ACTIVATE CAMERA</button>
+    </div>
+
+    <!-- SCANNING OVERLAY -->
+    <div id="scan-overlay">
+      <div class="spin-ring"></div>
+      <div class="scan-label">Analyzing chart…</div>
+    </div>
+
+    <!-- SIGNAL CARD -->
+    <div id="signal-wrap"><!-- JS fills this --></div>
+
+    <!-- STATS BAR -->
+    <div id="stats-bar">
+      <div class="stat"><div class="stat-lbl">Signals</div><div class="stat-val" id="s-count">—</div></div>
+      <div class="stat"><div class="stat-lbl">Last</div><div class="stat-val" id="s-last">—</div></div>
+      <div class="stat"><div class="stat-lbl">Confidence</div><div class="stat-val" id="s-conf">—</div></div>
+      <div class="stat"><div class="stat-lbl">Pattern</div><div class="stat-val" id="s-pat">—</div></div>
+    </div>
+  </div>
+
+  <!-- ERROR TOAST -->
+  <div id="toast"></div>
+
+  <!-- CONTROLS -->
+  <div id="controls">
+    <button id="analyze-btn" disabled>
+      <span>🔍</span><span>ANALYZE CHART</span>
+    </button>
+    <button id="auto-btn">
+      <div class="auto-dot" id="auto-dot"></div>
+      <span id="auto-lbl">AUTO</span>
+    </button>
+  </div>
+</div>
+
+<script>
+const video      = document.getElementById('video');
+const canvas     = document.getElementById('overlay-canvas');
+const ctx        = canvas.getContext('2d');
+const startScr   = document.getElementById('start-screen');
+const startBtn   = document.getElementById('start-btn');
+const analyzeBtn = document.getElementById('analyze-btn');
+const autoBtn    = document.getElementById('auto-btn');
+const scanOv     = document.getElementById('scan-overlay');
+const sigWrap    = document.getElementById('signal-wrap');
+const statusPill = document.getElementById('status-pill');
+const statusTxt  = document.getElementById('status-txt');
+const dotEl      = document.getElementById('dot');
+const toast      = document.getElementById('toast');
+const autoDot    = document.getElementById('auto-dot');
+const autoLbl    = document.getElementById('auto-lbl');
+
+let stream, isAnalyzing = false, autoMode = false, autoTimer = null, sigCount = 0;
+
+/* ── Resize canvas ── */
+function resize() {
+  canvas.width  = canvas.offsetWidth;
+  canvas.height = canvas.offsetHeight;
+  if (stream) drawFrame();
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ── Status ── */
+function setStatus(s) {
+  statusPill.className = 'status-pill ' + s;
+  if (s === 'live')  { statusTxt.textContent = 'LIVE';    dotEl.className = 'dot blink'; }
+  else if (s === 'scan') { statusTxt.textContent = 'SCANNING'; dotEl.className = 'dot blink'; }
+  else               { statusTxt.textContent = 'OFFLINE'; dotEl.className = 'dot'; }
+}
+
+/* ── Toast ── */
+let toastTimer;
+function showToast(msg) {
+  toast.textContent = msg; toast.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.style.display = 'none'; }, 4500);
+}
+
+/* ── Draw guide frame ── */
+function drawFrame() {
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  const m = 18, top = m + 36, fw = w - m*2, fh = h - top - m - 56;
+
+  ctx.strokeStyle = 'rgba(0,212,170,0.18)';
+  ctx.lineWidth = 1; ctx.setLineDash([4,7]);
+  ctx.strokeRect(m, top, fw, fh);
+  ctx.setLineDash([]);
+
+  const L = 18;
+  const corners = [[m,top,1,1],[m+fw,top,-1,1],[m,top+fh,1,-1],[m+fw,top+fh,-1,-1]];
+  ctx.strokeStyle = 'rgba(0,212,170,0.65)'; ctx.lineWidth = 2;
+  corners.forEach(([x,y,dx,dy]) => {
+    ctx.beginPath();
+    ctx.moveTo(x, y+dy*L); ctx.lineTo(x,y); ctx.lineTo(x+dx*L, y);
+    ctx.stroke();
+  });
+
+  ctx.fillStyle = 'rgba(0,212,170,0.55)';
+  ctx.font = '700 9px "SF Mono",monospace';
+  ctx.fillText('CHART DETECTION ZONE', m+6, top-8);
+}
+
+/* ── Start camera ── */
+startBtn.addEventListener('click', async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+    startScr.classList.add('gone');
+    analyzeBtn.disabled = false;
+    setStatus('live');
+    resize();
+    drawFrame();
+  } catch(e) {
+    if (e.name === 'NotAllowedError')
+      showToast('Camera permission denied. Please allow camera access.');
+    else
+      showToast('Camera error: ' + e.message);
+  }
+});
+
+/* ── Capture frame as base64 ── */
+function captureFrame() {
+  const c = document.createElement('canvas');
+  c.width = video.videoWidth || 640;
+  c.height = video.videoHeight || 480;
+  c.getContext('2d').drawImage(video, 0, 0);
+  return c.toDataURL('image/jpeg', 0.82).split(',')[1];
+}
+
+/* ── Parse JSON from response ── */
+function extractJSON(text) {
+  try {
+    const m = text.match(/```json\s*([\s\S]*?)\s*```/) || text.match(/(\{[\s\S]*?\})/);
+    if (m) return JSON.parse(m[1]);
+  } catch(_) {}
+  return null;
+}
+
+/* ── Main analyze function ── */
+async function analyzeChart() {
+  if (isAnalyzing || !stream) return;
+  isAnalyzing = true;
+  analyzeBtn.disabled = true;
+  scanOv.classList.add('on');
+  setStatus('scan');
+
+  const b64 = captureFrame();
+
+  const SYS = `You are an elite price action trading analyst with 20+ years experience. You receive camera photos of trading screens showing candlestick charts. Analyze with extreme precision and discipline.
+
+ANALYSIS STEPS:
+1. VALIDITY: Is this a real candlestick chart? If not → signal:WAIT, analysis:"No valid chart detected".
+2. CANDLE READING (last 10-20 candles): 
+   - Green = bullish, Red = bearish
+   - Large body = strong conviction; small body = indecision
+   - Upper wick = selling pressure; Lower wick = buying pressure
+3. TREND:
+   - Uptrend = Higher Highs + Higher Lows
+   - Downtrend = Lower Highs + Lower Lows
+   - Sideways = no clear structure
+4. KEY LEVELS: Support (price bounced up from), Resistance (price rejected from)
+5. PATTERNS: Hammer, Shooting Star, Bullish Engulfing, Bearish Engulfing, Doji, Pin Bar, Inside Bar, Morning/Evening Star
+6. SCORING (each = 1pt):
+   BULL: uptrend, at support, bullish pattern, strong green body, lower wick bounce, breaking resistance
+   BEAR: downtrend, at resistance, bearish pattern, strong red body, upper wick rejection, breaking support
+   → 3+ bull points = BUY | 3+ bear points = SELL | otherwise = WAIT
+7. RULES: Only signal on CLOSED candles. Minimum 1:2 RR. Protect capital above all.
+
+RESPOND WITH ONLY THIS JSON (no other text):
+{
+  "signal": "BUY"|"SELL"|"WAIT",
+  "confidence": 0-100,
+  "trend": "uptrend"|"downtrend"|"sideways"|"unknown",
+  "entry": "near current price or level description",
+  "stopLoss": "structural stop description",
+  "target": "target description",
+  "rrRatio": "1:X",
+  "pattern": "pattern name or null",
+  "bullishFactors": ["factor",...],
+  "bearishFactors": ["factor",...],
+  "analysis": "2-3 sentence pro analysis of what you observe in the chart",
+  "keyLevel": "nearest support or resistance"
+}`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: SYS,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
+            { type: 'text', text: 'Analyze this candlestick chart image. Apply full price action framework. Return only JSON signal.' }
+          ]
+        }]
+      })
+    });
+
+    const data = await res.json();
+
+    if (data.error) {
+      showToast('API Error: ' + (data.error.message || 'Unknown error'));
+      setStatus('live');
+    } else {
+      const raw  = data.content?.[0]?.text || '';
+      const parsed = extractJSON(raw);
+      if (parsed) renderSignal(parsed);
+      else        renderFallback(raw);
+    }
+  } catch(e) {
+    showToast('Network error: ' + e.message);
+    setStatus('live');
+  } finally {
+    isAnalyzing = false;
+    analyzeBtn.disabled = false;
+    scanOv.classList.remove('on');
+    if (autoMode) setStatus('live');
+  }
+}
+
+/* ── Render signal card ── */
+function renderSignal(d) {
+  const sig  = (d.signal || 'WAIT').toUpperCase();
+  const conf = Math.max(0, Math.min(100, d.confidence || 50));
+  const cls  = sig === 'BUY' ? 'buy' : sig === 'SELL' ? 'sell' : 'wait';
+  const arrow= sig === 'BUY' ? '▲' : sig === 'SELL' ? '▼' : '◉';
+  const trendArrow = d.trend === 'uptrend' ? '↗' : d.trend === 'downtrend' ? '↘' : '↔';
+
+  const bull = (d.bullishFactors || []).map(f => `<span class="tag bull">${f}</span>`).join('');
+  const bear = (d.bearishFactors || []).map(f => `<span class="tag bear">${f}</span>`).join('');
+  const pat  = d.pattern ? `<span class="tag neu">${d.pattern}</span>` : '';
+
+  const levels = sig !== 'WAIT' ? `
+    <div class="levels">
+      <div class="lv-item">
+        <div class="lv-name">Entry</div>
+        <div class="lv-val e">${d.entry || '—'}</div>
+        <div class="lv-sub">Market price</div>
+      </div>
+      <div class="lv-item">
+        <div class="lv-name">Stop Loss</div>
+        <div class="lv-val s">${d.stopLoss || '—'}</div>
+        <div class="lv-sub">Structural</div>
+      </div>
+      <div class="lv-item">
+        <div class="lv-name">Target</div>
+        <div class="lv-val t">${d.target || '—'}</div>
+        <div class="lv-sub">RR ${d.rrRatio || '1:2'}</div>
+      </div>
+    </div>` : '';
+
+  sigWrap.innerHTML = `
+    <div class="sig-card ${cls}">
+      <div class="sig-head">
+        <div class="sig-left">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="sig-arrow">${arrow}</span>
+              <span class="sig-name">${sig}</span>
+            </div>
+            <div class="sig-trend">${trendArrow} ${(d.trend||'').toUpperCase()} · ${d.keyLevel || ''}</div>
+          </div>
+        </div>
+        <div class="conf-wrap">
+          <div class="conf-lbl">Confidence</div>
+          <div class="conf-bar"><div class="conf-fill" style="width:${conf}%"></div></div>
+          <span class="conf-pct">${conf}%</span>
+        </div>
+      </div>
+      <div class="sig-body">
+        ${levels}
+        <div class="sig-analysis">${d.analysis || 'Price action analysis complete.'}</div>
+        <div class="tags">${pat}${bull}${bear}</div>
+      </div>
+    </div>`;
+
+  sigWrap.classList.add('show');
+  setStatus('live');
+
+  sigCount++;
+  document.getElementById('s-count').textContent = sigCount;
+  document.getElementById('s-last').textContent  = sig;
+  document.getElementById('s-last').style.color  = sig==='BUY'?'#00d464':sig==='SELL'?'#ff4040':'#ffaa00';
+  document.getElementById('s-conf').textContent  = conf + '%';
+  document.getElementById('s-pat').textContent   = (d.pattern || 'None').substring(0, 9);
+}
+
+function renderFallback(raw) {
+  const lower = raw.toLowerCase();
+  const sig = lower.includes('buy') && !lower.includes('sell') ? 'BUY'
+            : lower.includes('sell') && !lower.includes('buy') ? 'SELL' : 'WAIT';
+  renderSignal({ signal: sig, confidence: 55, trend: 'unknown',
+    analysis: raw.substring(0, 200), bullishFactors: [], bearishFactors: [] });
+}
+
+/* ── Analyze button ── */
+analyzeBtn.addEventListener('click', analyzeChart);
+
+/* ── Auto mode ── */
+autoBtn.addEventListener('click', () => {
+  autoMode = !autoMode;
+  if (autoMode) {
+    autoBtn.classList.add('on');
+    autoDot.classList.add('live');
+    autoLbl.textContent = '30s';
+    analyzeChart();
+    autoTimer = setInterval(() => { if (!isAnalyzing) analyzeChart(); }, 30000);
+  } else {
+    autoBtn.classList.remove('on');
+    autoDot.classList.remove('live');
+    autoLbl.textContent = 'AUTO';
+    clearInterval(autoTimer);
+  }
+});
+
+video.addEventListener('loadedmetadata', resize);
+</script>
+</body>
+</html>
